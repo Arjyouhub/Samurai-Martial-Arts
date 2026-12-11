@@ -109,7 +109,7 @@ export default function Layout() {
             <button
               onClick={() => setPwOpen(true)}
               className="flex items-center justify-center rounded-xl border border-zinc-800 bg-obsidian-950 px-3 py-2.5 text-zinc-300 transition hover:border-gold-500/40 hover:text-gold-300"
-              title="Change Password"
+              title="Change Admin Credentials"
             >
               <KeyRound className="h-4 w-4" />
             </button>

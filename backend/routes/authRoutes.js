@@ -4,6 +4,7 @@ import {
   getMe,
   loginAdmin,
   registerAdmin,
+  updateCredentials,
   updatePassword,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -58,6 +59,23 @@ router.put(
     handleValidation,
   ],
   updatePassword
+);
+
+router.put(
+  '/credentials',
+  protect,
+  [
+    body('currentPassword').notEmpty().withMessage('Current password is required.'),
+    body('name').optional().trim().notEmpty().withMessage('Name cannot be empty.'),
+    body('username').optional().trim().notEmpty().withMessage('Username cannot be empty.'),
+    body('email').optional().trim().notEmpty().withMessage('Username cannot be empty.'),
+    body('newPassword')
+      .optional({ values: 'falsy' })
+      .isLength({ min: 6 })
+      .withMessage('New password must be at least 6 characters.'),
+    handleValidation,
+  ],
+  updateCredentials
 );
 
 export default router;

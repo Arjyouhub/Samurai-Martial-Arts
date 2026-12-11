@@ -1,12 +1,29 @@
-import { useState } from 'react';
-import { KeyRound, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Eye, EyeOff, KeyRound, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 export default function PasswordModal({ open, onClose }) {
+  const { admin, updateAdmin } = useAuth();
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName(admin?.name || '');
+      setUsername(admin?.email || '');
+      setCurrentPassword('');
+      setNewPassword('');
+      setShowCurrentPw(false);
+      setShowNewPw(false);
+    }
+  }, [open, admin]);
 
   if (!open) return null;
 
@@ -14,16 +31,24 @@ export default function PasswordModal({ open, onClose }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const { data } = await api.put('/auth/password', {
+      const payload = {
+        name: name.trim(),
+        username: username.trim(),
         currentPassword,
-        newPassword,
-      });
-      toast.success(data.message || 'Password updated.');
+      };
+      if (newPassword.trim()) {
+        payload.newPassword = newPassword;
+      }
+      const { data } = await api.put('/auth/credentials', payload);
+      if (data.admin) {
+        updateAdmin(data.admin);
+      }
+      toast.success(data.message || 'Admin credentials updated.');
       setCurrentPassword('');
       setNewPassword('');
       onClose();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update password.');
+      toast.error(err.response?.data?.message || 'Failed to update credentials.');
     } finally {
       setSaving(false);
     }
@@ -35,7 +60,9 @@ export default function PasswordModal({ open, onClose }) {
         <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
           <div className="flex items-center gap-2.5">
             <KeyRound className="h-5 w-5 text-gold-400" />
-            <h3 className="font-display text-lg font-bold text-zinc-100">Change Password</h3>
+            <h3 className="font-display text-lg font-bold text-zinc-100">
+              Admin Credentials
+            </h3>
           </div>
           <button
             onClick={onClose}
@@ -47,32 +74,75 @@ export default function PasswordModal({ open, onClose }) {
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label className="samurai-label">Current Password</label>
+            <label className="samurai-label">Admin Name</label>
             <input
-              type="password"
+              type="text"
               required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               className="samurai-input"
+              placeholder="Sensei Admin"
             />
           </div>
           <div>
-            <label className="samurai-label">New Password (min 6 chars)</label>
+            <label className="samurai-label">Username</label>
             <input
-              type="password"
+              type="text"
               required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               className="samurai-input"
+              placeholder="Enter username"
             />
+          </div>
+          <div>
+            <label className="samurai-label">Current Password</label>
+            <div className="relative">
+              <input
+                type={showCurrentPw ? 'text' : 'password'}
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="samurai-input pr-10"
+                placeholder="Enter current password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw((prev) => !prev)}
+                aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 transition-colors hover:text-zinc-300"
+              >
+                {showCurrentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="samurai-label">New Password (optional, min 6 chars)</label>
+            <div className="relative">
+              <input
+                type={showNewPw ? 'text' : 'password'}
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="samurai-input pr-10"
+                placeholder="Leave blank to keep current"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPw((prev) => !prev)}
+                aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 transition-colors hover:text-zinc-300"
+              >
+                {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="samurai-btn-secondary">
               Cancel
             </button>
             <button type="submit" disabled={saving} className="samurai-btn-primary">
-              {saving ? 'Updating...' : 'Update Password'}
+              {saving ? 'Updating...' : 'Save Changes'}
             </button>
           </div>
         </form>
