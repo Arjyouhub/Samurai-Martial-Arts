@@ -1,3 +1,5 @@
+
+import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -13,6 +15,8 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import { errorHandler, notFound } from './middleware/errorMiddleware.js';
 import { authRateLimiter, sanitizeRequest } from './middleware/securityMiddleware.js';
+
+dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,6 +49,7 @@ app.use(
       ) {
         return callback(null, true);
       }
+
       return callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
@@ -73,6 +78,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth/login', authRateLimiter);
 app.use('/api/auth/register', authRateLimiter);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/attendance', attendanceRoutes);
@@ -84,3 +90,4 @@ app.use(notFound);
 app.use(errorHandler);
 
 export default app;
+
