@@ -702,6 +702,21 @@ describe('Samurai Martial Arts Academy REST API', () => {
     assert.equal(dupCreate.status, 409);
 
     // 3. Developer login and strict permissions
+    // Portal isolation: Developer & Super Admin cannot sign in on normal admin portal
+    const devOnAdminPortal = await request(app).post('/api/auth/login').send({
+      email: 'dev@test',
+      password: 'DevPassword123',
+      portal: 'admin',
+    });
+    assert.equal(devOnAdminPortal.status, 403);
+
+    const saOnAdminPortal = await request(app).post('/api/auth/login').send({
+      email: 'admin@samuraiacademy.ae',
+      password: 'Password123',
+      portal: 'admin',
+    });
+    assert.equal(saOnAdminPortal.status, 403);
+
     const devLogin = await request(app).post('/api/auth/login').send({
       email: 'dev@test',
       password: 'DevPassword123',

@@ -6,7 +6,7 @@ import SamuraiEmblem from '../components/SamuraiEmblem';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, admin, login } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (isAuthenticated) {
+  if (isAuthenticated && ['admin', 'staff'].includes(admin?.role)) {
     return <Navigate to="/" replace />;
   }
 
@@ -24,7 +24,7 @@ export default function LoginPage() {
     setErrorMsg('');
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, 'admin');
       toast.success('Welcome back to Samurai Martial Arts Academy.');
       navigate('/', { replace: true });
     } catch (err) {

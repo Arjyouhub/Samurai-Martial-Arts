@@ -36,7 +36,21 @@ export const loginAdmin = async (req, res, next) => {
       });
     }
 
-    if (portal === 'superadmin' && !['superadmin', 'developer'].includes(admin.role)) {
+    if (portal === 'admin' && !['admin', 'staff'].includes(admin.role)) {
+      await logSecurityEvent({
+        req,
+        type: 'UNAUTHORIZED_PORTAL_LOGIN',
+        severity: 'high',
+        username: identifier,
+        message: `Role "${admin.role}" attempted login on standard Admin portal.`,
+      });
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. Please use your dedicated portal login.',
+      });
+    }
+
+    if (portal === 'superadmin' && admin.role !== 'superadmin') {
       await logSecurityEvent({
         req,
         type: 'UNAUTHORIZED_PORTAL_LOGIN',

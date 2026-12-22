@@ -11,7 +11,7 @@ export default function PortalLoginPage({ portal = 'superadmin' }) {
 
   const isDev = portal === 'developer';
   const targetRoute = isDev ? '/developer' : '/super-admin';
-  const allowedRoles = isDev ? ['developer'] : ['superadmin', 'developer'];
+  const allowedRoles = isDev ? ['developer'] : ['superadmin'];
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
