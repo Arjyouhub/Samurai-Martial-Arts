@@ -2,6 +2,7 @@ import StaffSalary from '../models/StaffSalary.js';
 import AccountEntry from '../models/AccountEntry.js';
 import Payment from '../models/Payment.js';
 import { getMonthBoundaries, normalizeDateKey } from '../utils/helpers.js';
+import { logAudit } from '../utils/auditLogger.js';
 
 /**
  * GET /api/reports/staff-salary?month=YYYY-MM
@@ -69,6 +70,15 @@ export const createStaffSalaryRow = async (req, res, next) => {
       notes: notes || '',
     });
 
+    await logAudit({
+      req,
+      action: 'CREATE_SALARY',
+      targetType: 'Accounts',
+      targetId: row._id,
+      targetLabel: `${row.staffName} (${monthKey})`,
+      details: `Salary AED ${row.monthlySalary}, Paid AED ${row.paidAmount}`,
+    });
+
     res.status(201).json({
       success: true,
       message: `Added ${row.staffName} to ${monthKey} salary sheet.`,
@@ -111,6 +121,15 @@ export const updateStaffSalaryRow = async (req, res, next) => {
 
     await row.save();
 
+    await logAudit({
+      req,
+      action: 'UPDATE_SALARY',
+      targetType: 'Accounts',
+      targetId: row._id,
+      targetLabel: `${row.staffName} (${row.month})`,
+      details: `Salary AED ${row.monthlySalary}, Advances AED ${row.advances}, Paid AED ${row.paidAmount}`,
+    });
+
     res.json({
       success: true,
       message: `Updated salary row for ${row.staffName}.`,
@@ -130,6 +149,14 @@ export const deleteStaffSalaryRow = async (req, res, next) => {
     if (!row) {
       return res.status(404).json({ success: false, message: 'Salary row not found.' });
     }
+    await logAudit({
+      req,
+      action: 'DELETE_SALARY',
+      targetType: 'Accounts',
+      targetId: row._id,
+      targetLabel: `${row.staffName} (${row.month})`,
+      details: 'Deleted staff salary row',
+    });
     res.json({ success: true, message: `Deleted ${row.staffName} from salary sheet.` });
   } catch (error) {
     next(error);
@@ -281,6 +308,15 @@ export const upsertPettyCashOpening = async (req, res, next) => {
       },
       { new: true, upsert: true }
     );
+
+    await logAudit({
+      req,
+      action: 'PETTY_CASH_OPENING',
+      targetType: 'Accounts',
+      targetId: doc._id,
+      targetLabel: `Petty Cash Opening (${monthKey})`,
+      details: `AED ${val.toFixed(2)}`,
+    });
 
     res.json({
       success: true,
@@ -476,6 +512,15 @@ export const createAccountEntry = async (req, res, next) => {
       paymentSource: paymentSource || (entryType === 'Petty Cash' ? 'Petty Cash' : 'Main Cash'),
     });
 
+    await logAudit({
+      req,
+      action: 'CREATE_ACCOUNT_ENTRY',
+      targetType: 'Accounts',
+      targetId: entry._id,
+      targetLabel: `${entry.entryType} • ${entry.category || entry.partyName || entry.dateKey}`,
+      details: `In: AED ${entry.cashIn}, Out/Amt: AED ${entry.amount}`,
+    });
+
     res.status(201).json({
       success: true,
       message: `${entry.entryType} entry recorded.`,
@@ -524,6 +569,14 @@ export const updateAccountEntry = async (req, res, next) => {
     });
 
     await entry.save();
+    await logAudit({
+      req,
+      action: 'UPDATE_ACCOUNT_ENTRY',
+      targetType: 'Accounts',
+      targetId: entry._id,
+      targetLabel: `${entry.entryType} • ${entry.category || entry.partyName || entry.dateKey}`,
+      details: `In: AED ${entry.cashIn}, Out/Amt: AED ${entry.amount}`,
+    });
     res.json({ success: true, message: 'Entry updated.', record: entry });
   } catch (error) {
     next(error);
@@ -539,6 +592,14 @@ export const deleteAccountEntry = async (req, res, next) => {
     if (!entry) {
       return res.status(404).json({ success: false, message: 'Entry not found.' });
     }
+    await logAudit({
+      req,
+      action: 'DELETE_ACCOUNT_ENTRY',
+      targetType: 'Accounts',
+      targetId: entry._id,
+      targetLabel: `${entry.entryType} • ${entry.category || entry.dateKey}`,
+      details: `Deleted AED ${entry.amount || entry.cashIn}`,
+    });
     res.json({ success: true, message: 'Entry deleted.' });
   } catch (error) {
     next(error);

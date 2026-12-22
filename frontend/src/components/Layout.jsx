@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -6,7 +7,9 @@ import {
   Users,
   CalendarCheck2,
   CreditCard,
+  Bell,
   BellRing,
+  CheckCheck,
   FileBarChart2,
   TableProperties,
   Wallet,
@@ -15,29 +18,76 @@ import {
   X,
   ShieldCheck,
   KeyRound,
+  UserCog,
+  Terminal,
+  Cpu,
+  Database,
+  Smartphone,
+  Ban,
+  ShieldAlert,
 } from 'lucide-react';
+import api from '../api/client';
 import SamuraiEmblem from './SamuraiEmblem';
 import PasswordModal from './PasswordModal';
 import { useAuth } from '../context/AuthContext';
 
 const navItems = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/admission', label: 'Student Admission', icon: UserPlus },
-  { to: '/students', label: 'Students', icon: Users },
-  { to: '/attendance', label: 'Attendance', icon: CalendarCheck2 },
-  { to: '/fees', label: 'Fee Collection', icon: CreditCard },
-  { to: '/fees?tab=reminders', label: 'Fee Reminders', icon: BellRing, isSubItem: true },
-  { to: '/reports', label: 'Reports & Export', icon: FileBarChart2 },
-  { to: '/reports?tab=staff-salary', label: 'Staff Salary Sheet', icon: TableProperties, isSubItem: true },
-  { to: '/reports?tab=ledger', label: 'Expenses & Petty Cash', icon: Wallet, isSubItem: true },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, hideFor: ['developer'] },
+  { to: '/admission', label: 'Student Admission', icon: UserPlus, hideFor: ['developer'] },
+  { to: '/students', label: 'Students', icon: Users, hideFor: ['developer'] },
+  { to: '/attendance', label: 'Attendance', icon: CalendarCheck2, hideFor: ['developer'] },
+  { to: '/fees', label: 'Fee Collection', icon: CreditCard, hideFor: ['developer'] },
+  { to: '/fees?tab=reminders', label: 'Fee Reminders', icon: BellRing, isSubItem: true, hideFor: ['developer'] },
+  { to: '/reports', label: 'Reports & Export', icon: FileBarChart2, hideFor: ['developer'] },
+  { to: '/reports?tab=staff-salary', label: 'Staff Salary Sheet', icon: TableProperties, isSubItem: true, hideFor: ['developer'] },
+  { to: '/reports?tab=ledger', label: 'Expenses & Petty Cash', icon: Wallet, isSubItem: true, hideFor: ['developer'] },
+  { to: '/super-admin', label: 'Super Admin', icon: UserCog, roles: ['superadmin'] },
+  { to: '/developer', label: 'Developer Console', icon: Terminal, roles: ['developer'] },
+  { to: '/developer?section=telemetry', label: 'RAM & Server', icon: Cpu, isSubItem: true, roles: ['developer'] },
+  { to: '/developer?section=database', label: 'Database Activity', icon: Database, isSubItem: true, roles: ['developer'] },
+  { to: '/developer?section=sessions', label: 'Logged-In Devices', icon: Smartphone, isSubItem: true, roles: ['developer'] },
+  { to: '/developer?section=lockdown', label: 'IP Block & Lockdown', icon: Ban, isSubItem: true, roles: ['developer'] },
+  { to: '/developer?section=events', label: 'Security Events', icon: ShieldAlert, isSubItem: true, roles: ['developer'] },
+  { to: '/developer?section=notifications', label: 'Notifications', icon: Bell, isSubItem: true, roles: ['developer'] },
 ];
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const { admin, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const fetchNotifications = useCallback(async () => {
+    if (!admin || admin.role === 'developer') return;
+    try {
+      const { data } = await api.get('/auth/notifications');
+      setNotifications(data.notifications || []);
+      setUnreadCount(data.unreadCount || 0);
+    } catch {
+      // silent
+    }
+  }, [admin]);
+
+  useEffect(() => {
+    fetchNotifications();
+    const timer = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [fetchNotifications]);
+
+  const handleOpenNotifications = async () => {
+    setNotifOpen(true);
+    const unread = notifications.filter((n) => !n.isRead);
+    if (unread.length > 0) {
+      await Promise.all(
+        unread.map((n) => api.post(`/auth/notifications/${n._id}/read`).catch(() => {}))
+      );
+      fetchNotifications();
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -76,7 +126,13 @@ export default function Layout() {
 
         {/* Navigation Links */}
         <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
-          {navItems.map((item) => {
+          {navItems
+            .filter(
+              (item) =>
+                (!item.roles || item.roles.includes(admin?.role)) &&
+                (!item.hideFor || !item.hideFor.includes(admin?.role))
+            )
+            .map((item) => {
             const Icon = item.icon;
             const isRemindersRoute =
               location.pathname === '/fees' && location.search.includes('tab=reminders');
@@ -133,6 +189,21 @@ export default function Layout() {
             </div>
           </div>
           <div className="flex gap-2">
+            {admin?.role !== 'developer' && (
+              <button
+                onClick={handleOpenNotifications}
+                className="relative rounded-xl border border-zinc-800 bg-obsidian-900 p-2 text-zinc-300 transition hover:border-gold-500/40 hover:text-gold-300"
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={() => setPwOpen(true)}
               className="flex items-center justify-center rounded-xl border border-zinc-800 bg-obsidian-950 px-3 py-2.5 text-zinc-300 transition hover:border-gold-500/40 hover:text-gold-300"
@@ -180,6 +251,21 @@ export default function Layout() {
                 year: 'numeric',
               })}
             </span>
+            {admin?.role !== 'developer' && (
+              <button
+                onClick={handleOpenNotifications}
+                className="relative rounded-xl border border-zinc-800 bg-obsidian-900 p-2 text-zinc-300 transition hover:border-gold-500/40 hover:text-gold-300"
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={() => setPwOpen(true)}
               className="rounded-xl border border-zinc-800 bg-obsidian-900 p-2 text-zinc-300 transition hover:border-gold-500/40 hover:text-gold-300 lg:hidden"
@@ -206,6 +292,66 @@ export default function Layout() {
         </main>
       </div>
       <PasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+
+      {notifOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-4">
+            <div className="samurai-card my-auto w-full max-w-lg p-5 sm:p-6 animate-fade-up">
+              <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-5 w-5 text-gold-400" />
+                  <h3 className="font-display text-base font-bold text-zinc-100 sm:text-lg">
+                    Developer Notifications
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(false)}
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-obsidian-800 hover:text-zinc-200"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                {notifications.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-zinc-500">
+                    No notifications at this time.
+                  </p>
+                ) : (
+                  notifications.map((n) => (
+                    <div
+                      key={n._id}
+                      className={`rounded-xl border p-3.5 text-xs ${
+                        n.priority === 'urgent'
+                          ? 'border-rose-500/40 bg-rose-500/10'
+                          : 'border-zinc-800 bg-obsidian-950/70'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-zinc-100">{n.title}</p>
+                        {n.priority === 'urgent' && (
+                          <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-300">
+                            Urgent
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-zinc-300">{n.message}</p>
+                      <div className="mt-2 flex items-center justify-between text-[10px] text-zinc-500">
+                        <span>From: {n.createdByName}</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <CheckCheck className="h-3 w-3" />
+                          {new Date(n.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

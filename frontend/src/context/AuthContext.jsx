@@ -43,8 +43,8 @@ export const AuthProvider = ({ children }) => {
     verifySession();
   }, [verifySession]);
 
-  const login = async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
+  const login = async (email, password, portal) => {
+    const { data } = await api.post('/auth/login', { email, password, portal });
     localStorage.setItem('smaa_token', data.token);
     localStorage.setItem('smaa_admin', JSON.stringify(data.admin));
     setToken(data.token);

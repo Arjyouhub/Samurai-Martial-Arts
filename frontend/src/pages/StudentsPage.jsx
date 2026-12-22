@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search, UserPlus, Eye, Edit3, Trash2, CreditCard, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import StudentAvatar from '../components/StudentAvatar';
 import ConfirmModal from '../components/ConfirmModal';
 import EditStudentModal from '../components/EditStudentModal';
@@ -16,6 +17,8 @@ import {
 } from '../utils/formatters';
 
 export default function StudentsPage() {
+  const { admin } = useAuth();
+  const canDeleteStudent = admin?.role === 'superadmin';
   const [students, setStudents] = useState([]);
   const [meta, setMeta] = useState({ martialArtsStyles: [] });
   const [loading, setLoading] = useState(true);
@@ -268,13 +271,15 @@ export default function StudentsPage() {
                         >
                           <Edit3 className="h-4 w-4" />
                         </button>
-                        <button
-                          onClick={() => setDeleteTarget(st)}
-                          className="rounded-lg border border-zinc-800 bg-obsidian-950 p-2 text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10"
-                          title="Delete Student"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canDeleteStudent && (
+                          <button
+                            onClick={() => setDeleteTarget(st)}
+                            className="rounded-lg border border-zinc-800 bg-obsidian-950 p-2 text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10"
+                            title="Delete Student"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

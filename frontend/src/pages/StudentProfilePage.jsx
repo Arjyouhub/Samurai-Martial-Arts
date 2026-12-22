@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import StudentAvatar from '../components/StudentAvatar';
 import EditStudentModal from '../components/EditStudentModal';
 import EditAttendanceModal from '../components/EditAttendanceModal';
@@ -22,6 +23,8 @@ import ReceiptModal from '../components/ReceiptModal';
 import { formatAED, formatDate, isSubscriptionPackage } from '../utils/formatters';
 
 export default function StudentProfilePage() {
+  const { admin } = useAuth();
+  const canDeleteStudent = admin?.role === 'superadmin';
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -99,10 +102,12 @@ export default function StudentProfilePage() {
             <Edit3 className="h-4 w-4" />
             Edit Profile
           </button>
-          <button onClick={() => setDeleteOpen(true)} className="samurai-btn-danger py-2 text-xs">
-            <Trash2 className="h-4 w-4" />
-            Delete
-          </button>
+          {canDeleteStudent && (
+            <button onClick={() => setDeleteOpen(true)} className="samurai-btn-danger py-2 text-xs">
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </button>
+          )}
         </div>
       </div>
 

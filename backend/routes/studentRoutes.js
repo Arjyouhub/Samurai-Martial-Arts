@@ -9,7 +9,7 @@ import {
   getStudents,
   updateStudent,
 } from '../controllers/studentController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, requireRoles } from '../middleware/authMiddleware.js';
 import { uploadStudentPhoto } from '../middleware/uploadMiddleware.js';
 import { handleValidation } from '../middleware/validateMiddleware.js';
 
@@ -57,6 +57,6 @@ router
   .route('/:id')
   .get(getStudentById)
   .put(uploadStudentPhoto.single('profilePhoto'), updateStudent)
-  .delete(deleteStudent);
+  .delete(requireRoles('superadmin', 'developer'), deleteStudent);
 
 export default router;

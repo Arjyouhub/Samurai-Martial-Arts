@@ -656,4 +656,103 @@ describe('Samurai Martial Arts Academy REST API', () => {
       .set('Authorization', `Bearer ${token}`);
     assert.equal(histAfter.body.records.some((r) => String(r._id) === attId1), false);
   });
+
+  it('enforces temporary registration, role isolation, duplicate prevention, and developer permissions', async () => {
+    // 1. Public registration disabled by default -> 403
+    process.env.PUBLIC_REGISTRATION_ENABLED = 'false';
+    const disabledReg = await request(app).post('/api/auth/register').send({
+      name: 'Public User',
+      email: 'public@samurai.ae',
+      password: 'Password123',
+      role: 'staff',
+    });
+    assert.equal(disabledReg.status, 403);
+
+    // 2. Existing Super Admin can still log in and create a Developer account
+    const saLogin = await request(app).post('/api/auth/login').send({
+      email: 'admin@samuraiacademy.ae',
+      password: 'Password123',
+      portal: 'superadmin',
+    });
+    assert.equal(saLogin.status, 200);
+    const saToken = saLogin.body.token;
+
+    const devCreate = await request(app)
+      .post('/api/admin-control/admins')
+      .set('Authorization', `Bearer ${saToken}`)
+      .send({
+        name: 'Lead Developer',
+        username: 'dev@test',
+        password: 'DevPassword123',
+        role: 'developer',
+      });
+    assert.equal(devCreate.status, 201);
+    assert.equal(devCreate.body.admin.role, 'developer');
+
+    // Duplicate registration prevention -> 409
+    const dupCreate = await request(app)
+      .post('/api/auth/register')
+      .set('Authorization', `Bearer ${saToken}`)
+      .send({
+        name: 'Dup Dev',
+        email: 'dev@test',
+        password: 'Password123',
+        role: 'staff',
+      });
+    assert.equal(dupCreate.status, 409);
+
+    // 3. Developer login and strict permissions
+    const devLogin = await request(app).post('/api/auth/login').send({
+      email: 'dev@test',
+      password: 'DevPassword123',
+      portal: 'developer',
+    });
+    assert.equal(devLogin.status, 200);
+    const devToken = devLogin.body.token;
+
+    const devStatus = await request(app)
+      .get('/api/admin-control/developer/status')
+      .set('Authorization', `Bearer ${devToken}`);
+    assert.equal(devStatus.status, 200);
+
+    // Super Admin cannot access Developer-only endpoint
+    const saDevForbidden = await request(app)
+      .get('/api/admin-control/developer/status')
+      .set('Authorization', `Bearer ${saToken}`);
+    assert.equal(saDevForbidden.status, 403);
+
+    // 4. Enable PUBLIC_REGISTRATION_ENABLED=true: allow Admin, Super Admin, Developer, Staff
+    process.env.PUBLIC_REGISTRATION_ENABLED = 'true';
+    const statusRes = await request(app).get('/api/auth/registration-status');
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.body.publicRegistrationEnabled, true);
+    assert.equal(statusRes.body.hasInitialAdmin, true);
+
+    const staffReg = await request(app).post('/api/auth/register').send({
+      name: 'Academy Staff',
+      email: 'staff@test',
+      password: 'Password123',
+      role: 'staff',
+    });
+    assert.equal(staffReg.status, 201);
+    assert.equal(staffReg.body.admin.role, 'staff');
+    assert.equal(staffReg.body.admin.password, undefined);
+
+    // 5. Disable PUBLIC_REGISTRATION_ENABLED again -> existing staff can still log in
+    process.env.PUBLIC_REGISTRATION_ENABLED = 'false';
+    const blockedAfter = await request(app).post('/api/auth/register').send({
+      name: 'Late User',
+      email: 'late@test',
+      password: 'Password123',
+      role: 'staff',
+    });
+    assert.equal(blockedAfter.status, 403);
+
+    const staffLogin = await request(app).post('/api/auth/login').send({
+      email: 'staff@test',
+      password: 'Password123',
+    });
+    assert.equal(staffLogin.status, 200);
+    assert.equal(staffLogin.body.admin.role, 'staff');
+  });
 });

@@ -13,8 +13,13 @@ import attendanceRoutes from './routes/attendanceRoutes.js';
 import feeRoutes from './routes/feeRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
+import adminControlRoutes from './routes/adminControlRoutes.js';
 import { errorHandler, notFound } from './middleware/errorMiddleware.js';
-import { authRateLimiter, sanitizeRequest } from './middleware/securityMiddleware.js';
+import {
+  authRateLimiter,
+  sanitizeRequest,
+  securityMonitorAndBlockGuard,
+} from './middleware/securityMiddleware.js';
 
 dotenv.config();
 
@@ -22,6 +27,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(
   helmet({
@@ -63,6 +69,7 @@ if (process.env.NODE_ENV !== 'test') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(sanitizeRequest);
+app.use(securityMonitorAndBlockGuard);
 
 // Serve uploaded student profile photos
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -85,6 +92,7 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/fees', feeRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/admin-control', adminControlRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

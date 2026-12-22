@@ -24,8 +24,25 @@ const adminSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['superadmin', 'admin'],
+      enum: ['developer', 'superadmin', 'admin', 'staff'],
       default: 'admin',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+    },
+    blockedReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null,
     },
     dojoLocation: {
       type: String,

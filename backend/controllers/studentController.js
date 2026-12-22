@@ -14,10 +14,12 @@ import {
 } from '../config/constants.js';
 import {
   addMonths,
+  escapeRegex,
   generateStudentId,
   previewNextStudentId,
   syncExpiredMonthlyFees,
 } from '../utils/helpers.js';
+import { logAudit } from '../utils/auditLogger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,6 +130,15 @@ export const createStudent = async (req, res, next) => {
         feePaymentType === 'Attendance Count Package' ? addMonths(joinDt, 1) : joinDt,
     });
 
+    await logAudit({
+      req,
+      action: 'CREATE_STUDENT',
+      targetType: 'Student',
+      targetId: student._id,
+      targetLabel: `${student.studentName} (${student.studentId})`,
+      details: `${student.martialArtsStyle} • ${student.feePaymentType}`,
+    });
+
     res.status(201).json({
       success: true,
       message: `Student ${student.studentName} (${student.studentId}) admitted successfully.`,
@@ -152,7 +163,7 @@ export const getStudents = async (req, res, next) => {
     const filter = {};
 
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       filter.$or = [
         { studentName: regex },
         { studentId: regex },
@@ -333,6 +344,15 @@ export const updateStudent = async (req, res, next) => {
 
     await student.save();
 
+    await logAudit({
+      req,
+      action: 'UPDATE_STUDENT',
+      targetType: 'Student',
+      targetId: student._id,
+      targetLabel: `${student.studentName} (${student.studentId})`,
+      details: `Updated student profile (${student.status})`,
+    });
+
     res.json({
       success: true,
       message: 'Student profile updated successfully.',
@@ -367,6 +387,15 @@ export const deleteStudent = async (req, res, next) => {
     ]);
 
     if (photoPath) removeUploadedFile(photoPath);
+
+    await logAudit({
+      req,
+      action: 'DELETE_STUDENT',
+      targetType: 'Student',
+      targetId: student._id,
+      targetLabel: `${student.studentName} (${student.studentId})`,
+      details: 'Deleted student and associated records',
+    });
 
     res.json({
       success: true,

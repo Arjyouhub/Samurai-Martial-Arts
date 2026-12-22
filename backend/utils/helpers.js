@@ -3,6 +3,12 @@ import Student from '../models/Student.js';
 import { getPackageMonths } from '../config/constants.js';
 
 /**
+ * Escapes regex metacharacters in user-supplied search strings to prevent ReDoS.
+ */
+export const escapeRegex = (value = '') =>
+  String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
  * Generates an atomic Student ID in format SMAA-YYYY-XXXX.
  */
 export const generateStudentId = async () => {

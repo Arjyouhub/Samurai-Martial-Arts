@@ -1,6 +1,7 @@
 import Attendance from '../models/Attendance.js';
 import Student from '../models/Student.js';
-import { getMonthBoundaries, normalizeDateKey } from '../utils/helpers.js';
+import { escapeRegex, getMonthBoundaries, normalizeDateKey } from '../utils/helpers.js';
+import { logAudit } from '../utils/auditLogger.js';
 
 /**
  * POST /api/attendance
@@ -35,6 +36,15 @@ export const markAttendance = async (req, res, next) => {
       batch: student.batch || '',
       status,
       remarks: remarks || '',
+    });
+
+    await logAudit({
+      req,
+      action: 'MARK_ATTENDANCE',
+      targetType: 'Attendance',
+      targetId: record._id,
+      targetLabel: `${student.studentName} (${student.studentId})`,
+      details: `${dateKey}: ${status}`,
     });
 
     res.status(201).json({
@@ -109,6 +119,16 @@ export const markBulkAttendance = async (req, res, next) => {
       }
     }
 
+    if (created.length > 0 || updated.length > 0) {
+      await logAudit({
+        req,
+        action: 'BULK_ATTENDANCE',
+        targetType: 'Attendance',
+        targetLabel: `Bulk Attendance (${dateKey})`,
+        details: `${created.length} marked, ${updated.length} updated`,
+      });
+    }
+
     res.status(created.length > 0 ? 201 : 200).json({
       success: true,
       dateKey,
@@ -173,6 +193,15 @@ export const updateAttendance = async (req, res, next) => {
     if (remarks !== undefined) record.remarks = remarks;
     await record.save();
 
+    await logAudit({
+      req,
+      action: 'EDIT_ATTENDANCE',
+      targetType: 'Attendance',
+      targetId: record._id,
+      targetLabel: `${record.studentName} (${record.studentId})`,
+      details: `${record.dateKey}: ${record.status}${record.remarks ? ` (${record.remarks})` : ''}`,
+    });
+
     res.json({
       success: true,
       message: 'Attendance record updated.',
@@ -199,6 +228,15 @@ export const deleteAttendance = async (req, res, next) => {
 
     await Attendance.deleteOne({ _id: record._id });
 
+    await logAudit({
+      req,
+      action: 'DELETE_ATTENDANCE',
+      targetType: 'Attendance',
+      targetId: record._id,
+      targetLabel: `${record.studentName} (${record.studentId})`,
+      details: `Deleted ${record.dateKey} (${record.status})`,
+    });
+
     res.json({
       success: true,
       message: `Deleted attendance record for ${record.dateKey}.`,
@@ -220,7 +258,7 @@ export const getDailyAttendance = async (req, res, next) => {
     const studentFilter = { status: 'Active' };
     if (batch) studentFilter.batch = batch;
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       studentFilter.$or = [{ studentName: regex }, { studentId: regex }];
     }
 
@@ -277,7 +315,7 @@ export const getMonthlyAttendance = async (req, res, next) => {
     const studentFilter = {};
     if (batch) studentFilter.batch = batch;
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       studentFilter.$or = [{ studentName: regex }, { studentId: regex }];
     }
 

@@ -3,6 +3,7 @@ import Attendance from '../models/Attendance.js';
 import Payment from '../models/Payment.js';
 import {
   addMonths,
+  escapeRegex,
   generateReceiptNumber,
   getEffectiveDueDate,
   getMonthBoundaries,
@@ -12,6 +13,7 @@ import {
 } from '../utils/helpers.js';
 import { computeFeeReminders } from '../utils/reminderHelper.js';
 import { getPackageMonths } from '../config/constants.js';
+import { logAudit } from '../utils/auditLogger.js';
 
 /**
  * Helper: Computes unbilled Present attendance records and payable amount for Attendance Count students.
@@ -54,7 +56,7 @@ export const getFeeOverview = async (req, res, next) => {
     const filter = { status: 'Active' };
 
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       filter.$or = [{ studentName: regex }, { studentId: regex }, { phoneNumber: regex }];
     }
     if (feePaymentType) filter.feePaymentType = feePaymentType;
@@ -245,6 +247,15 @@ export const collectPayment = async (req, res, next) => {
         { $set: { billed: true, paymentId: payment._id } }
       );
 
+      await logAudit({
+        req,
+        action: 'COLLECT_FEE',
+        targetType: 'Payment',
+        targetId: payment._id,
+        targetLabel: `${payment.receiptNumber} • ${student.studentName}`,
+        details: `AED ${paymentAmount.toFixed(2)} (${student.feePaymentType})`,
+      });
+
       return res.status(201).json({
         success: true,
         message: `${student.feePaymentType} fee of AED ${paymentAmount.toFixed(2)} collected for ${student.studentName}.`,
@@ -331,6 +342,15 @@ export const collectPayment = async (req, res, next) => {
     student.feeStatus = 'Paid';
     await student.save();
 
+    await logAudit({
+      req,
+      action: 'COLLECT_FEE',
+      targetType: 'Payment',
+      targetId: payment._id,
+      targetLabel: `${payment.receiptNumber} • ${student.studentName}`,
+      details: `AED ${paymentAmount.toFixed(2)} (${attendedClassesCount} classes)`,
+    });
+
     return res.status(201).json({
       success: true,
       message:
@@ -362,7 +382,7 @@ export const getPayments = async (req, res, next) => {
     }
 
     if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
       filter.$or = [
         { receiptNumber: regex },
         { studentName: regex },
@@ -683,6 +703,15 @@ export const markPaymentUnpaid = async (req, res, next) => {
       }
       await student.save();
     }
+
+    await logAudit({
+      req,
+      action: 'MARK_UNPAID',
+      targetType: 'Payment',
+      targetId: payment._id,
+      targetLabel: `${payment.receiptNumber} • ${payment.studentName}`,
+      details: `AED ${Number(payment.amount || 0).toFixed(2)} • Reason: ${reason}`,
+    });
 
     res.json({
       success: true,
