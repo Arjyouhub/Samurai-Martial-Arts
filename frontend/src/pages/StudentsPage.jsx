@@ -89,7 +89,7 @@ export default function StudentsPage() {
           </p>
         </div>
 
-        <Link to="/admission" className="samurai-btn-primary py-2.5 text-xs">
+        <Link to="/admission" className="samurai-btn-primary w-full py-2.5 text-xs sm:w-auto">
           <UserPlus className="h-4 w-4" />
           Admit New Student
         </Link>

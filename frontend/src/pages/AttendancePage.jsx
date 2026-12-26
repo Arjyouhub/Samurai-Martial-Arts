@@ -4,15 +4,11 @@ import {
   CheckCircle2,
   XCircle,
   Search,
-  Save,
-  CheckCheck,
   History,
-  Edit3,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/client';
 import StudentAvatar from '../components/StudentAvatar';
-import EditAttendanceModal from '../components/EditAttendanceModal';
 import { getCurrentMonthKey, getTodayDateKey } from '../utils/formatters';
 
 export default function AttendancePage() {
@@ -28,17 +24,13 @@ export default function AttendancePage() {
     absentCount: 0,
     unmarkedCount: 0,
   });
-  const [pendingMarks, setPendingMarks] = useState({});
   const [loadingDaily, setLoadingDaily] = useState(true);
-  const [savingBulk, setSavingBulk] = useState(false);
+  const [markingId, setMarkingId] = useState(null);
 
   // Monthly tab state
   const [month, setMonth] = useState(getCurrentMonthKey());
   const [monthlyRecords, setMonthlyRecords] = useState([]);
   const [loadingMonthly, setLoadingMonthly] = useState(false);
-
-  // Edit modal state
-  const [editingRecord, setEditingRecord] = useState(null);
 
   const fetchDaily = useCallback(async () => {
     setLoadingDaily(true);
@@ -48,7 +40,6 @@ export default function AttendancePage() {
       });
       setRoster(data.roster || []);
       setSummary(data.summary || {});
-      setPendingMarks({});
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to load daily attendance.');
     } finally {
@@ -73,68 +64,155 @@ export default function AttendancePage() {
   useEffect(() => {
     if (tab === 'daily') {
       const t = setTimeout(fetchDaily, 180);
-      return () => clearTimeout(t);
+      const handleClearMark = async (row) => {
+    if (!row.marked || !row.attendanceId) return;
+    setMarkingId(row.student._id);
+    try {
+      await api.delete(`/attendance/${row.attendanceId}`);
+      toast.success(`Cleared attendance for ${row.student.studentName}.`);
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? { ...item, marked: false, status: null, attendanceId: null, remarks: '' }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear attendance.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  return () => clearTimeout(t);
     } else {
       const t = setTimeout(fetchMonthly, 180);
-      return () => clearTimeout(t);
+      const handleClearMark = async (row) => {
+    if (!row.marked || !row.attendanceId) return;
+    setMarkingId(row.student._id);
+    try {
+      await api.delete(`/attendance/${row.attendanceId}`);
+      toast.success(`Cleared attendance for ${row.student.studentName}.`);
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? { ...item, marked: false, status: null, attendanceId: null, remarks: '' }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear attendance.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  return () => clearTimeout(t);
     }
   }, [tab, fetchDaily, fetchMonthly]);
 
   const handleSingleMark = async (row, status) => {
+    setMarkingId(row.student._id);
     try {
+      let savedRecord = null;
       if (row.marked && row.attendanceId) {
         if (row.status === status) return;
-        await api.put(`/attendance/${row.attendanceId}`, { status });
+        const { data } = await api.put(`/attendance/${row.attendanceId}`, { status });
+        savedRecord = data.attendance;
         toast.success(`Updated ${row.student.studentName} to ${status}.`);
       } else {
-        await api.post('/attendance', {
+        const { data } = await api.post('/attendance', {
           studentId: row.student._id,
           date,
           status,
         });
+        savedRecord = data.attendance;
         toast.success(`Marked ${row.student.studentName} as ${status}.`);
       }
-      fetchDaily();
+
+      // Update roster and summary in place without reloading the page/list
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? {
+                ...item,
+                marked: true,
+                status,
+                attendanceId: savedRecord?._id || item.attendanceId,
+              }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Attendance action failed.');
-    }
-  };
-
-  const markAllUnmarkedPresent = () => {
-    const next = { ...pendingMarks };
-    roster.forEach((r) => {
-      if (!r.marked) next[r.student._id] = 'Present';
-    });
-    setPendingMarks(next);
-  };
-
-  const saveBulkAttendance = async () => {
-    const entries = Object.entries(pendingMarks)
-      .filter(([, st]) => st === 'Present' || st === 'Absent')
-      .map(([studentId, status]) => ({ studentId, status }));
-
-    if (entries.length === 0) {
-      toast.error('Select Present or Absent for at least one unmarked student.');
-      return;
-    }
-
-    setSavingBulk(true);
-    try {
-      const { data } = await api.post('/attendance/bulk', {
-        date,
-        entries,
-        allowUpdate: false,
-      });
-      toast.success(data.message);
-      fetchDaily();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Bulk attendance save failed.');
     } finally {
-      setSavingBulk(false);
+      setMarkingId(null);
     }
   };
 
-  const draftCount = Object.values(pendingMarks).filter(Boolean).length;
+  const handleClearMark = async (row) => {
+    if (!row.marked || !row.attendanceId) return;
+    setMarkingId(row.student._id);
+    try {
+      await api.delete(`/attendance/${row.attendanceId}`);
+      toast.success(`Cleared attendance for ${row.student.studentName}.`);
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? { ...item, marked: false, status: null, attendanceId: null, remarks: '' }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear attendance.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -218,8 +296,8 @@ export default function AttendancePage() {
 
       {tab === 'daily' ? (
         <>
-          {/* Summary Pills & Bulk Actions */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-obsidian-900/90 p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4">
+          {/* Summary Pills */}
+          <div className="rounded-2xl border border-zinc-800/80 bg-obsidian-900/90 p-3.5 sm:p-4">
             <div className="grid grid-cols-2 gap-2 text-xs sm:flex sm:flex-wrap sm:gap-3">
               <span className="rounded-lg bg-obsidian-950 px-3 py-1.5 text-zinc-300">
                 Total Active: <strong className="font-mono text-zinc-100">{summary.totalStudents}</strong>
@@ -233,29 +311,6 @@ export default function AttendancePage() {
               <span className="rounded-lg bg-amber-500/10 px-3 py-1.5 text-amber-400">
                 Unmarked: <strong className="font-mono">{summary.unmarkedCount}</strong>
               </span>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <button
-                type="button"
-                onClick={markAllUnmarkedPresent}
-                disabled={summary.unmarkedCount === 0}
-                className="samurai-btn-secondary w-full py-2 text-xs sm:w-auto"
-              >
-                <CheckCheck className="h-4 w-4" />
-                Select All Unmarked Present
-              </button>
-              {draftCount > 0 && (
-                <button
-                  type="button"
-                  onClick={saveBulkAttendance}
-                  disabled={savingBulk}
-                  className="samurai-btn-primary w-full py-2 text-xs sm:w-auto"
-                >
-                  <Save className="h-4 w-4" />
-                  {savingBulk ? 'Saving...' : `Save Bulk (${draftCount})`}
-                </button>
-              )}
             </div>
           </div>
 
@@ -273,8 +328,39 @@ export default function AttendancePage() {
                 </div>
               ) : (
                 roster.map((row) => {
-                  const draft = pendingMarks[row.student._id];
-                  return (
+                  const isSaving = markingId === row.student._id;
+                  const handleClearMark = async (row) => {
+    if (!row.marked || !row.attendanceId) return;
+    setMarkingId(row.student._id);
+    try {
+      await api.delete(`/attendance/${row.attendanceId}`);
+      toast.success(`Cleared attendance for ${row.student.studentName}.`);
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? { ...item, marked: false, status: null, attendanceId: null, remarks: '' }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear attendance.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  return (
                     <div key={row.student._id} className="space-y-3 p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-3">
@@ -307,10 +393,6 @@ export default function AttendancePage() {
                             >
                               {row.status}
                             </span>
-                          ) : draft ? (
-                            <span className="rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-gold-300">
-                              Pending: {draft}
-                            </span>
                           ) : (
                             <span className="text-[11px] text-zinc-500">Not Marked</span>
                           )}
@@ -326,16 +408,18 @@ export default function AttendancePage() {
                           <>
                             <button
                               type="button"
+                              disabled={isSaving}
                               onClick={() => handleSingleMark(row, 'Present')}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-4 w-4" />
                               Present
                             </button>
                             <button
                               type="button"
+                              disabled={isSaving}
                               onClick={() => handleSingleMark(row, 'Absent')}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20 disabled:opacity-50"
                             >
                               <XCircle className="h-4 w-4" />
                               Absent
@@ -345,7 +429,7 @@ export default function AttendancePage() {
                           <>
                             <button
                               type="button"
-                              disabled={row.status === 'Present'}
+                              disabled={isSaving || row.status === 'Present'}
                               onClick={() => handleSingleMark(row, 'Present')}
                               className="flex-1 rounded-xl border border-zinc-800 bg-obsidian-950 px-2.5 py-2 text-xs font-semibold text-emerald-400 disabled:opacity-35"
                             >
@@ -353,7 +437,7 @@ export default function AttendancePage() {
                             </button>
                             <button
                               type="button"
-                              disabled={row.status === 'Absent'}
+                              disabled={isSaving || row.status === 'Absent'}
                               onClick={() => handleSingleMark(row, 'Absent')}
                               className="flex-1 rounded-xl border border-zinc-800 bg-obsidian-950 px-2.5 py-2 text-xs font-semibold text-rose-400 disabled:opacity-35"
                             >
@@ -361,21 +445,11 @@ export default function AttendancePage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                setEditingRecord({
-                                  _id: row.attendanceId,
-                                  studentName: row.student.studentName,
-                                  studentId: row.student.studentId,
-                                  dateKey: date,
-                                  status: row.status,
-                                  remarks: row.remarks || '',
-                                  billed: row.billed,
-                                })
-                              }
-                              className="inline-flex items-center justify-center gap-1 rounded-xl border border-gold-500/35 bg-gold-500/10 px-3 py-2 text-xs font-semibold text-gold-300 transition hover:bg-gold-500/20"
+                              disabled={isSaving}
+                              onClick={() => handleClearMark(row)}
+                              className="rounded-xl border border-zinc-700 bg-obsidian-950 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-zinc-500 hover:text-white disabled:opacity-35"
                             >
-                              <Edit3 className="h-3.5 w-3.5" />
-                              Edit
+                              None
                             </button>
                           </>
                         )}
@@ -412,8 +486,39 @@ export default function AttendancePage() {
                     </tr>
                   ) : (
                     roster.map((row) => {
-                      const draft = pendingMarks[row.student._id];
-                      return (
+                      const isSaving = markingId === row.student._id;
+                      const handleClearMark = async (row) => {
+    if (!row.marked || !row.attendanceId) return;
+    setMarkingId(row.student._id);
+    try {
+      await api.delete(`/attendance/${row.attendanceId}`);
+      toast.success(`Cleared attendance for ${row.student.studentName}.`);
+      setRoster((prev) => {
+        const nextRoster = prev.map((item) =>
+          item.student._id === row.student._id
+            ? { ...item, marked: false, status: null, attendanceId: null, remarks: '' }
+            : item
+        );
+        const presentCount = nextRoster.filter((r) => r.status === 'Present').length;
+        const absentCount = nextRoster.filter((r) => r.status === 'Absent').length;
+        const unmarkedCount = nextRoster.filter((r) => !r.marked).length;
+        setSummary((prevSum) => ({
+          ...prevSum,
+          totalStudents: nextRoster.length,
+          presentCount,
+          absentCount,
+          unmarkedCount,
+        }));
+        return nextRoster;
+      });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear attendance.');
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  return (
                         <tr key={row.student._id} className="hover:bg-obsidian-800/40">
                           <td className="px-5 py-3.5">
                             <div className="flex items-center gap-3">
@@ -451,10 +556,6 @@ export default function AttendancePage() {
                                   <p className="mt-1 text-[11px] text-zinc-400">{row.remarks}</p>
                                 )}
                               </div>
-                            ) : draft ? (
-                              <span className="rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-0.5 font-semibold text-gold-300">
-                                Pending Save: {draft}
-                              </span>
                             ) : (
                               <span className="text-zinc-500">Not Marked</span>
                             )}
@@ -465,16 +566,18 @@ export default function AttendancePage() {
                                 <>
                                   <button
                                     type="button"
+                                    disabled={isSaving}
                                     onClick={() => handleSingleMark(row, 'Present')}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/20 disabled:opacity-50"
                                   >
                                     <CheckCircle2 className="h-3.5 w-3.5" />
                                     Present
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={isSaving}
                                     onClick={() => handleSingleMark(row, 'Absent')}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20 disabled:opacity-50"
                                   >
                                     <XCircle className="h-3.5 w-3.5" />
                                     Absent
@@ -484,7 +587,7 @@ export default function AttendancePage() {
                                 <>
                                   <button
                                     type="button"
-                                    disabled={row.status === 'Present'}
+                                    disabled={isSaving || row.status === 'Present'}
                                     onClick={() => handleSingleMark(row, 'Present')}
                                     className="rounded-lg border border-zinc-800 bg-obsidian-950 px-2.5 py-1.5 text-xs text-emerald-400 disabled:opacity-35"
                                   >
@@ -492,7 +595,7 @@ export default function AttendancePage() {
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={row.status === 'Absent'}
+                                    disabled={isSaving || row.status === 'Absent'}
                                     onClick={() => handleSingleMark(row, 'Absent')}
                                     className="rounded-lg border border-zinc-800 bg-obsidian-950 px-2.5 py-1.5 text-xs text-rose-400 disabled:opacity-35"
                                   >
@@ -500,22 +603,11 @@ export default function AttendancePage() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setEditingRecord({
-                                        _id: row.attendanceId,
-                                        studentName: row.student.studentName,
-                                        studentId: row.student.studentId,
-                                        dateKey: date,
-                                        status: row.status,
-                                        remarks: row.remarks || '',
-                                        billed: row.billed,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 rounded-lg border border-gold-500/35 bg-gold-500/10 px-2.5 py-1.5 text-xs font-semibold text-gold-300 transition hover:bg-gold-500/20"
-                                    title="Edit Status, Date, Remarks or Delete"
+                                    disabled={isSaving}
+                                    onClick={() => handleClearMark(row)}
+                                    className="rounded-lg border border-zinc-700 bg-obsidian-950 px-2.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-500 hover:text-white disabled:opacity-35"
                                   >
-                                    <Edit3 className="h-3.5 w-3.5" />
-                                    Edit
+                                    None
                                   </button>
                                 </>
                               )}
@@ -586,28 +678,16 @@ export default function AttendancePage() {
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {rec.days.map((d) => (
-                          <button
-                            type="button"
+                          <span
                             key={d.dateKey}
-                            onClick={() =>
-                              setEditingRecord({
-                                _id: d._id,
-                                studentName: rec.student.studentName,
-                                studentId: rec.student.studentId,
-                                dateKey: d.dateKey,
-                                status: d.status,
-                                remarks: d.remarks || '',
-                                billed: d.billed,
-                              })
-                            }
-                            className={`rounded border px-2 py-1 font-mono text-[11px] font-bold transition hover:border-gold-400 ${
+                            className={`rounded border px-2 py-1 font-mono text-[11px] font-bold ${
                               d.status === 'Present'
                                 ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-400'
                                 : 'border-rose-500/25 bg-rose-500/15 text-rose-400'
                             }`}
                           >
                             {d.dateKey.slice(8)} {d.status === 'Present' ? 'P' : 'A'}
-                          </button>
+                          </span>
                         ))}
                       </div>
                     )}
@@ -679,29 +759,16 @@ export default function AttendancePage() {
                         ) : (
                           <div className="flex flex-wrap gap-1">
                             {rec.days.map((d) => (
-                              <button
-                                type="button"
+                              <span
                                 key={d.dateKey}
-                                onClick={() =>
-                                  setEditingRecord({
-                                    _id: d._id,
-                                    studentName: rec.student.studentName,
-                                    studentId: rec.student.studentId,
-                                    dateKey: d.dateKey,
-                                    status: d.status,
-                                    remarks: d.remarks || '',
-                                    billed: d.billed,
-                                  })
-                                }
-                                title={`Click to edit ${d.dateKey}: ${d.status}`}
-                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition hover:border-gold-400 ${
+                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                                   d.status === 'Present'
                                     ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-400'
                                     : 'border-rose-500/25 bg-rose-500/15 text-rose-400'
                                 }`}
                               >
                                 {d.dateKey.slice(8)} {d.status === 'Present' ? 'P' : 'A'}
-                              </button>
+                              </span>
                             ))}
                           </div>
                         )}
@@ -714,16 +781,6 @@ export default function AttendancePage() {
           </div>
         </div>
       )}
-
-      <EditAttendanceModal
-        open={Boolean(editingRecord)}
-        record={editingRecord}
-        onClose={() => setEditingRecord(null)}
-        onSaved={() => {
-          if (tab === 'daily') fetchDaily();
-          else fetchMonthly();
-        }}
-      />
     </div>
   );
 }

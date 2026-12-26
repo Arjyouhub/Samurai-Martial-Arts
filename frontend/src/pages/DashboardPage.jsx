@@ -122,16 +122,19 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Quick Actions Bar */}
-      <div className="flex flex-wrap items-center justify-end gap-2.5">
-        <button onClick={loadDashboard} className="samurai-btn-secondary py-2 text-xs">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2.5">
+        <button onClick={loadDashboard} className="samurai-btn-secondary w-full py-2 text-xs sm:w-auto">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
-        <Link to="/admission" className="samurai-btn-primary py-2 text-xs">
+        <Link to="/admission" className="samurai-btn-primary w-full py-2 text-xs sm:w-auto">
           <UserPlus className="h-4 w-4" />
           New Admission
         </Link>
-        <Link to="/attendance" className="samurai-btn-secondary py-2 text-xs">
+        <Link
+          to="/attendance"
+          className="samurai-btn-secondary col-span-2 w-full py-2 text-xs sm:col-span-1 sm:w-auto"
+        >
           <CalendarCheck2 className="h-4 w-4" />
           Mark Attendance
         </Link>

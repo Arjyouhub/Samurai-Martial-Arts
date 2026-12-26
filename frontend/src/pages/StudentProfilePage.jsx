@@ -87,23 +87,31 @@ export default function StudentProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/students" className="samurai-btn-secondary py-2 text-xs">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <Link to="/students" className="samurai-btn-secondary w-full py-2 text-xs sm:w-auto">
           <ArrowLeft className="h-4 w-4" />
           Back to Students
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => setPayOpen(true)} className="samurai-btn-primary py-2 text-xs">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <button
+            onClick={() => setPayOpen(true)}
+            className={`samurai-btn-primary w-full py-2 text-xs sm:w-auto ${
+              canDeleteStudent ? '' : ''
+            }`}
+          >
             <CreditCard className="h-4 w-4" />
             Collect Fee
           </button>
-          <button onClick={() => setEditOpen(true)} className="samurai-btn-secondary py-2 text-xs">
+          <button onClick={() => setEditOpen(true)} className="samurai-btn-secondary w-full py-2 text-xs sm:w-auto">
             <Edit3 className="h-4 w-4" />
             Edit Profile
           </button>
           {canDeleteStudent && (
-            <button onClick={() => setDeleteOpen(true)} className="samurai-btn-danger py-2 text-xs">
+            <button
+              onClick={() => setDeleteOpen(true)}
+              className="samurai-btn-danger col-span-2 w-full py-2 text-xs sm:col-span-1 sm:w-auto"
+            >
               <Trash2 className="h-4 w-4" />
               Delete
             </button>
